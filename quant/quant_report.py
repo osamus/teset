@@ -143,7 +143,8 @@ def main():
     daily=sim.sort_values("日线相似度",ascending=False).head(15) if not sim.empty else sim
     weekly=sim.sort_values("周线相似度",ascending=False).head(15) if not sim.empty else sim
     full=(MAX_SYMBOLS==0)
-    scope=f"股票代码池 {len(universe)} 只；成功取得日线数据 {len(data)} 只"\n    if UNIVERSE_FALLBACK: scope += "；全市场列表接口失败，已切换备用观察池（非全市场扫描）"
+    scope=f"股票代码池 {len(universe)} 只；成功取得日线数据 {len(data)} 只"
+    if UNIVERSE_FALLBACK: scope += "；全市场列表接口失败，已切换备用观察池（非全市场扫描）"
     if not full: scope+=f"；受 MAX_SYMBOLS={MAX_SYMBOLS} 限制，非全市场扫描"
     lines=[
       "# A股量化研究报告",
