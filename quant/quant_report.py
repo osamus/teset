@@ -66,7 +66,7 @@ def get_universe():
 def get_hist(code, start, end):
     for attempt in range(3):
         try:
-            df = ak.stock_zh_a_hist(symbol=code, period="daily", start_date=start, end_date=end, adjust="qfq")
+            df = ak.stock_zh_a_hist_em(symbol=code, period="daily", start_date=start, end_date=end, adjust="qfq")
             if df is None or df.empty: return None
             df = df[["日期", "收盘"]].rename(columns={"日期":"date", "收盘":"close"})
             df["date"] = pd.to_datetime(df["date"])
