@@ -1,0 +1,49 @@
+name: Weekly A-share Quant Report
+
+on:
+  schedule:
+    - cron: "0 10 * * 5" # Friday 18:00 Asia/Shanghai
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: zhongtai-quant-report
+  cancel-in-progress: false
+
+jobs:
+  build-report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: quant/requirements.txt
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r quant/requirements.txt
+      - name: Generate report
+        env:
+          TARGET_SYMBOL: "002092"
+          LOOKBACK_DAYS: "420"
+          MAX_SYMBOLS: "0"
+          FETCH_WORKERS: "3"
+        run: python quant/quant_report.py
+      - name: Commit report
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add reports/
+          if ! git diff --cached --quiet; then
+            git commit -m "chore: weekly A-share quant report"
+            git push
+          else
+            echo "No report changes to commit"
+          fi
