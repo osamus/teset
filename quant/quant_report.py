@@ -22,35 +22,63 @@ def clean_code(x):
     s = str(x).strip()
     return s.zfill(6) if s.isdigit() else s
 
+UNIVERSE_FALLBACK = False
+
 def get_universe():
-    df = ak.stock_info_a_code_name()
-    code_col = next((c for c in df.columns if "代码" in str(c)), df.columns[0])
-    name_col = next((c for c in df.columns if "名称" in str(c)), df.columns[1])
-    rows = df[[code_col, name_col]].copy()
-    rows.columns = ["code", "name"]
-    rows["code"] = rows["code"].map(clean_code)
-    rows = rows[rows["code"].str.match(r"^(000|001|002|003|300|301|600|601|603|605|688|689)")]
-    rows = rows.drop_duplicates("code")
+    global UNIVERSE_FALLBACK
+    last_error = None
+    for attempt in range(3):
+        try:
+            df = ak.stock_info_a_code_name()
+            code_col = next((c for c in df.columns if "代码" in str(c)), df.columns[0])
+            name_col = next((c for c in df.columns if "名称" in str(c)), df.columns[1])
+            rows = df[[code_col, name_col]].copy()
+            rows.columns = ["code", "name"]
+            rows["code"] = rows["code"].map(clean_code)
+            rows = rows[rows["code"].str.match(r"^(000|001|002|003|300|301|600|601|603|605|688|689)")]
+            rows = rows.drop_duplicates("code")
+            break
+        except Exception as exc:
+            last_error = exc
+            print(f"股票代码列表接口第 {attempt+1}/3 次失败：{exc}")
+            time.sleep(4 * (attempt + 1))
+    else:
+        # 备用观察池：接口不可用时只扫描一组流动性较高的代表性股票，并在报告中明确披露
+        UNIVERSE_FALLBACK = True
+        fallback = {
+          "000001":"平安银行","000333":"美的集团","000651":"格力电器","000858":"五粮液",
+          "002415":"海康威视","002594":"比亚迪","002714":"牧原股份","002920":"德赛西威",
+          "300059":"东方财富","300124":"汇川技术","300750":"宁德时代","300760":"迈瑞医疗",
+          "600000":"浦发银行","600036":"招商银行","600030":"中信证券","600031":"三一重工",
+          "600276":"恒瑞医药","600309":"万华化学","600519":"贵州茅台","600887":"伊利股份",
+          "601012":"隆基绿能","601088":"中国神华","601318":"中国平安","601398":"工商银行",
+          "601899":"紫金矿业","603259":"药明康德","603288":"海天味业","688981":"中芯国际",
+          "002092":"中泰化学"
+        }
+        rows = pd.DataFrame([{"code":k,"name":v} for k,v in fallback.items()])
+        print(f"警告：使用备用观察池（{len(rows)}只），全市场代码列表接口不可用：{last_error}")
     if MAX_SYMBOLS > 0:
-        # 若设置扫描上限，按代码排序抽取并确保目标股入选；报告会明确标注非全市场扫描
         rows = rows.head(MAX_SYMBOLS)
         if TARGET not in set(rows.code):
             rows = pd.concat([rows, pd.DataFrame([{"code": TARGET, "name": "中泰化学"}])], ignore_index=True)
     return rows
 
 def get_hist(code, start, end):
-    try:
-        df = ak.stock_zh_a_hist(symbol=code, period="daily", start_date=start, end_date=end, adjust="qfq")
-        if df is None or df.empty: return None
-        date_col = "日期"
-        close_col = "收盘"
-        df = df[[date_col, close_col]].rename(columns={date_col:"date", close_col:"close"})
-        df["date"] = pd.to_datetime(df["date"])
-        df["close"] = pd.to_numeric(df["close"], errors="coerce")
-        df = df.dropna().drop_duplicates("date").sort_values("date").set_index("date")
-        return df if len(df) >= 80 else None
-    except Exception:
-        return None
+    for attempt in range(3):
+        try:
+            df = ak.stock_zh_a_hist(symbol=code, period="daily", start_date=start, end_date=end, adjust="qfq")
+            if df is None or df.empty: return None
+            df = df[["日期", "收盘"]].rename(columns={"日期":"date", "收盘":"close"})
+            df["date"] = pd.to_datetime(df["date"])
+            df["close"] = pd.to_numeric(df["close"], errors="coerce")
+            df = df.dropna().drop_duplicates("date").sort_values("date").set_index("date")
+            return df if len(df) >= 80 else None
+        except Exception as exc:
+            if attempt == 2:
+                print(f"{code} 行情获取失败：{exc}")
+            else:
+                time.sleep(2 * (attempt + 1))
+    return None
 
 def rsi(s, n=14):
     d=s.diff(); up=d.clip(lower=0).ewm(alpha=1/n, adjust=False).mean()
@@ -115,7 +143,7 @@ def main():
     daily=sim.sort_values("日线相似度",ascending=False).head(15) if not sim.empty else sim
     weekly=sim.sort_values("周线相似度",ascending=False).head(15) if not sim.empty else sim
     full=(MAX_SYMBOLS==0)
-    scope=f"股票代码池 {len(universe)} 只；成功取得日线数据 {len(data)} 只"
+    scope=f"股票代码池 {len(universe)} 只；成功取得日线数据 {len(data)} 只"\n    if UNIVERSE_FALLBACK: scope += "；全市场列表接口失败，已切换备用观察池（非全市场扫描）"
     if not full: scope+=f"；受 MAX_SYMBOLS={MAX_SYMBOLS} 限制，非全市场扫描"
     lines=[
       "# A股量化研究报告",
@@ -143,7 +171,7 @@ def main():
       "- 周线相似度：将日收益率复合为周收益率，比较最近最多26周。",
       "- 指标包含 MA20、MA60、RSI14、MACD（DIF/DEA）及近5/20日涨跌幅。",
       "- 当前版本不包含财务质量、行业周期、估值、停复牌及风险警示股专项过滤；相似度不应用于直接选股。",
-      "- 若部分股票行情获取失败，会从本次相似度排名中缺失；成功覆盖数量已在报告头部披露。",
+      "- 若部分股票行情获取失败，会从本次相似度排名中缺失；成功覆盖数量已在报告头部披露。股票列表接口异常时使用备用观察池，报告会明确标注，不能视为全市场扫描。",
       "\n## 五、风险提示",
       "历史表现不预示未来。前复权价格会随分红送转等公司行为变化；跨股票行业、流动性、股本结构和重大事件差异可能使统计相似失效。请勿仅凭相似度进行交易。"
     ]
