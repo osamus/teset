@@ -1,0 +1,157 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""中泰化学 A 股量化研究报告生成器。数据来自 AKShare 东方财富公开行情接口。"""
+from __future__ import annotations
+import os, time, warnings
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+import numpy as np
+import pandas as pd
+import akshare as ak
+
+warnings.filterwarnings("ignore")
+TARGET = os.getenv("TARGET_SYMBOL", "002092")
+LOOKBACK_DAYS = int(os.getenv("LOOKBACK_DAYS", "420"))
+MAX_SYMBOLS = int(os.getenv("MAX_SYMBOLS", "0"))  # 0=尽可能覆盖全部 A 股
+WORKERS = int(os.getenv("FETCH_WORKERS", "3"))
+OUT = Path(os.getenv("REPORT_DIR", "reports"))
+OUT.mkdir(parents=True, exist_ok=True)
+
+def clean_code(x):
+    s = str(x).strip()
+    return s.zfill(6) if s.isdigit() else s
+
+def get_universe():
+    df = ak.stock_info_a_code_name()
+    code_col = next((c for c in df.columns if "代码" in str(c)), df.columns[0])
+    name_col = next((c for c in df.columns if "名称" in str(c)), df.columns[1])
+    rows = df[[code_col, name_col]].copy()
+    rows.columns = ["code", "name"]
+    rows["code"] = rows["code"].map(clean_code)
+    rows = rows[rows["code"].str.match(r"^(000|001|002|003|300|301|600|601|603|605|688|689)")]
+    rows = rows.drop_duplicates("code")
+    if MAX_SYMBOLS > 0:
+        # 若设置扫描上限，按代码排序抽取并确保目标股入选；报告会明确标注非全市场扫描
+        rows = rows.head(MAX_SYMBOLS)
+        if TARGET not in set(rows.code):
+            rows = pd.concat([rows, pd.DataFrame([{"code": TARGET, "name": "中泰化学"}])], ignore_index=True)
+    return rows
+
+def get_hist(code, start, end):
+    try:
+        df = ak.stock_zh_a_hist(symbol=code, period="daily", start_date=start, end_date=end, adjust="qfq")
+        if df is None or df.empty: return None
+        date_col = "日期"
+        close_col = "收盘"
+        df = df[[date_col, close_col]].rename(columns={date_col:"date", close_col:"close"})
+        df["date"] = pd.to_datetime(df["date"])
+        df["close"] = pd.to_numeric(df["close"], errors="coerce")
+        df = df.dropna().drop_duplicates("date").sort_values("date").set_index("date")
+        return df if len(df) >= 80 else None
+    except Exception:
+        return None
+
+def rsi(s, n=14):
+    d=s.diff(); up=d.clip(lower=0).ewm(alpha=1/n, adjust=False).mean()
+    dn=(-d.clip(upper=0)).ewm(alpha=1/n, adjust=False).mean()
+    rs=up/dn.replace(0,np.nan)
+    return 100-100/(1+rs)
+
+def indicators(df):
+    c=df.close
+    ma20=c.rolling(20).mean().iloc[-1]; ma60=c.rolling(60).mean().iloc[-1]
+    e12=c.ewm(span=12,adjust=False).mean(); e26=c.ewm(span=26,adjust=False).mean()
+    dif=e12-e26; dea=dif.ewm(span=9,adjust=False).mean()
+    ret5=(c.iloc[-1]/c.iloc[-6]-1)*100
+    ret20=(c.iloc[-1]/c.iloc[-21]-1)*100
+    return {"收盘价":c.iloc[-1],"MA20":ma20,"MA60":ma60,"RSI14":rsi(c).iloc[-1],
+            "MACD_DIF":dif.iloc[-1],"MACD_DEA":dea.iloc[-1],"近5日涨跌幅%":ret5,"近20日涨跌幅%":ret20}
+
+def similarity(target_df, other_df, periods=120, weekly=False):
+    a=target_df.close.pct_change().dropna()
+    b=other_df.close.pct_change().dropna()
+    if weekly:
+        a=a.resample("W-FRI").apply(lambda x: (1+x).prod()-1).dropna()
+        b=b.resample("W-FRI").apply(lambda x: (1+x).prod()-1).dropna()
+        periods=min(26, len(a), len(b))
+    joined=pd.concat([a.rename("a"),b.rename("b")],axis=1).dropna().tail(periods)
+    if len(joined)<max(12, periods//2): return np.nan
+    corr=joined.a.corr(joined.b)
+    vol_a=joined.a.std(); vol_b=joined.b.std()
+    vol_penalty=abs(np.log((vol_b+1e-8)/(vol_a+1e-8)))
+    return float(corr - 0.08*vol_penalty) if pd.notna(corr) else np.nan
+
+def fmt(v, digits=2):
+    return "—" if pd.isna(v) else f"{v:.{digits}f}"
+
+def main():
+    now=datetime.now(timezone.utc).astimezone(timezone(timedelta(hours=8)))
+    end=now.strftime("%Y%m%d"); start=(now-timedelta(days=LOOKBACK_DAYS)).strftime("%Y%m%d")
+    universe=get_universe()
+    names=dict(zip(universe.code, universe.name))
+    if TARGET not in names: names[TARGET]="中泰化学"
+    print(f"获取行情：{len(names)} 只股票，{start} 至 {end}")
+    data={}
+    with ThreadPoolExecutor(max_workers=WORKERS) as pool:
+        futs={pool.submit(get_hist, code, start, end):code for code in names}
+        for i,f in enumerate(as_completed(futs),1):
+            code=futs[f]
+            try:
+                d=f.result()
+                if d is not None: data[code]=d
+            except Exception: pass
+            if i%200==0: print(f"进度 {i}/{len(futs)}，有效数据 {len(data)}")
+            time.sleep(0.005)
+    if TARGET not in data:
+        raise RuntimeError(f"未能取得目标股票 {TARGET} 行情；请检查 AKShare 数据源或稍后重试。")
+    t=data[TARGET]; ind=indicators(t)
+    rows=[]
+    for code,df in data.items():
+        if code==TARGET: continue
+        rows.append({"代码":code,"名称":names.get(code,""),"日线相似度":similarity(t,df,120,False),
+                     "周线相似度":similarity(t,df,120,True),"最新收盘":df.close.iloc[-1]})
+    sim=pd.DataFrame(rows)
+    daily=sim.sort_values("日线相似度",ascending=False).head(15) if not sim.empty else sim
+    weekly=sim.sort_values("周线相似度",ascending=False).head(15) if not sim.empty else sim
+    full=(MAX_SYMBOLS==0)
+    scope=f"股票代码池 {len(universe)} 只；成功取得日线数据 {len(data)} 只"
+    if not full: scope+=f"；受 MAX_SYMBOLS={MAX_SYMBOLS} 限制，非全市场扫描"
+    lines=[
+      "# A股量化研究报告",
+      f"\n- 生成时间：{now.strftime('%Y-%m-%d %H:%M')}（北京时间）",
+      f"- 行情数据截止：{t.index.max().strftime('%Y-%m-%d')}",
+      "- 数据来源：AKShare（东方财富公开行情接口）",
+      "- 复权口径：前复权（qfq）；日线数据按交易日对齐",
+      f"- 扫描范围：{scope}",
+      f"- 研究标的：{TARGET}（中泰化学）",
+      "\n> 本报告用于量化研究与风险观察。走势相似仅表示历史收益序列的统计相似，不代表基本面相同，也不构成买卖建议。行情接口可能延迟、缺失或调整；结果需结合公告、财报及其他数据源复核。",
+      "\n## 一、目标股票技术概览",
+      "| 指标 | 数值 |","|---|---:|"
+    ]
+    for k,v in ind.items(): lines.append(f"| {k} | {fmt(v)} |")
+    lines += ["\n## 二、日线走势相似股票（收益率相关性评分）",
+              "| 排名 | 代码 | 名称 | 相似度 | 最新收盘 |","|---:|---|---|---:|---:|"]
+    for i,r in enumerate(daily.itertuples(index=False),1):
+        lines.append(f"| {i} | {r[0]} | {r[1]} | {fmt(r[2],4)} | {fmt(r[4])} |")
+    lines += ["\n## 三、周线走势相似股票（近似26周）",
+              "| 排名 | 代码 | 名称 | 相似度 | 最新收盘 |","|---:|---|---|---:|---:|"]
+    for i,r in enumerate(weekly.itertuples(index=False),1):
+        lines.append(f"| {i} | {r[0]} | {r[1]} | {fmt(r[3],4)} | {fmt(r[4])} |")
+    lines += ["\n## 四、方法与局限",
+      "- 日线相似度：最近最多120个交易日的日收益率 Pearson 相关系数，并对波动率差异作轻微惩罚。",
+      "- 周线相似度：将日收益率复合为周收益率，比较最近最多26周。",
+      "- 指标包含 MA20、MA60、RSI14、MACD（DIF/DEA）及近5/20日涨跌幅。",
+      "- 当前版本不包含财务质量、行业周期、估值、停复牌及风险警示股专项过滤；相似度不应用于直接选股。",
+      "- 若部分股票行情获取失败，会从本次相似度排名中缺失；成功覆盖数量已在报告头部披露。",
+      "\n## 五、风险提示",
+      "历史表现不预示未来。前复权价格会随分红送转等公司行为变化；跨股票行业、流动性、股本结构和重大事件差异可能使统计相似失效。请勿仅凭相似度进行交易。"
+    ]
+    report="\n".join(lines)+"\n"
+    path=OUT/"A股量化研究报告_"+now.strftime("%Y%m%d")+".md"
+    path.write_text(report,encoding="utf-8")
+    (OUT/"latest.md").write_text(report,encoding="utf-8")
+    print(f"报告已生成：{path}")
+
+if __name__=="__main__":
+    main()
