@@ -5,6 +5,7 @@ on:
     paths:
       - ".github/workflows/quant-report.yml"
       - "quant/**"
+      - "README.md"
   schedule:
     - cron: "0 10 * * 5" # Friday 18:00 Asia/Shanghai
   workflow_dispatch:
