@@ -68,10 +68,19 @@ def get_hist(code, start, end):
         try:
             df = ak.stock_zh_a_hist_em(symbol=code, period="daily", start_date=start, end_date=end, adjust="qfq")
             if df is None or df.empty: return None
-            df = df[["日期", "收盘"]].rename(columns={"日期":"date", "收盘":"close"})
+            colmap = {"日期":"date", "开盘":"open", "最高":"high", "最低":"low",
+                      "收盘":"close", "成交量":"volume", "成交额":"amount", "换手率":"turnover"}
+            keep = [c for c in colmap if c in df.columns]
+            df = df[keep].rename(columns=colmap)
+            required = {"date", "open", "high", "low", "close", "volume"}
+            if not required.issubset(df.columns):
+                raise ValueError(f"OHLCV字段不完整，实际字段：{list(df.columns)}")
             df["date"] = pd.to_datetime(df["date"])
-            df["close"] = pd.to_numeric(df["close"], errors="coerce")
-            df = df.dropna().drop_duplicates("date").sort_values("date").set_index("date")
+            for col in required - {"date"}:
+                df[col] = pd.to_numeric(df[col], errors="coerce")
+            for col in ("amount", "turnover"):
+                if col in df.columns: df[col] = pd.to_numeric(df[col], errors="coerce")
+            df = df.dropna(subset=list(required)).drop_duplicates("date").sort_values("date").set_index("date")
             return df if len(df) >= 80 else None
         except Exception as exc:
             if attempt == 2:
@@ -134,6 +143,25 @@ def main():
     if TARGET not in data:
         raise RuntimeError(f"未能取得目标股票 {TARGET} 行情；请检查 AKShare 数据源或稍后重试。")
     t=data[TARGET]; ind=indicators(t)
+
+    # V3.0全市场低位反转评分（要求至少250个交易日）
+    from strategy_v3 import calculate_signal
+    v3_rows=[]
+    for code, hist in data.items():
+        try:
+            frame=hist.reset_index().rename(columns={"index":"date"})
+            v3_rows.append(calculate_signal(frame, code, names.get(code, "")))
+        except Exception as exc:
+            print(f"{code} V3.0评分跳过：{exc}")
+    v3=pd.DataFrame(v3_rows)
+    if not v3.empty:
+        v3=v3.sort_values(["eligible","score"], ascending=[False,False], na_position="last")
+        v3.to_csv(OUT/"strategy_v3_scan.csv", index=False, encoding="utf-8-sig")
+        v3[v3["eligible"]==True].to_csv(OUT/"strategy_v3_candidates.csv", index=False, encoding="utf-8-sig")
+        print(f"V3.0评分完成：有效评分 {len(v3)} 只，模拟候选 {int(v3['eligible'].sum())} 只")
+    else:
+        print("V3.0评分无有效结果")
+
     rows=[]
     for code,df in data.items():
         if code==TARGET: continue
@@ -167,13 +195,21 @@ def main():
               "| 排名 | 代码 | 名称 | 相似度 | 最新收盘 |","|---:|---|---|---:|---:|"]
     for i,r in enumerate(weekly.itertuples(index=False),1):
         lines.append(f"| {i} | {r[0]} | {r[1]} | {fmt(r[3],4)} | {fmt(r[4])} |")
-    lines += ["\n## 四、方法与局限",
+    lines += ["\n## 四、V3.0低位反转多因子扫描",
+      f"- 完成评分股票：{len(v3) if not v3.empty else 0} 只；满足75分及硬条件候选：{int(v3['eligible'].sum()) if not v3.empty else 0} 只。",
+      "- 完整评分见 reports/strategy_v3_scan.csv；候选明细见 reports/strategy_v3_candidates.csv。",
+      "- 本扫描为研究观察，不代表已成交或已验证盈利；组合级历史回测尚未完成。"]
+    if not v3.empty:
+        lines += ["| 代码 | 名称 | 日期 | 收盘价 | 评分 | 状态 |","|---|---|---|---:|---:|---|"]
+        for _,r in v3.head(20).iterrows():
+            lines.append(f"| {r.get('symbol','')} | {r.get('name','')} | {r.get('date','')} | {fmt(r.get('close',np.nan))} | {r.get('score','—')} | {r.get('status','')} |")
+    lines += ["\n## 五、方法与局限",
       "- 日线相似度：最近最多120个交易日的日收益率 Pearson 相关系数，并对波动率差异作轻微惩罚。",
       "- 周线相似度：将日收益率复合为周收益率，比较最近最多26周。",
       "- 指标包含 MA20、MA60、RSI14、MACD（DIF/DEA）及近5/20日涨跌幅。",
       "- 当前版本不包含财务质量、行业周期、估值、停复牌及风险警示股专项过滤；相似度不应用于直接选股。",
       "- 若部分股票行情获取失败，会从本次相似度排名中缺失；成功覆盖数量已在报告头部披露。股票列表接口异常时使用备用观察池，报告会明确标注，不能视为全市场扫描。",
-      "\n## 五、风险提示",
+      "\n## 六、风险提示",
       "历史表现不预示未来。前复权价格会随分红送转等公司行为变化；跨股票行业、流动性、股本结构和重大事件差异可能使统计相似失效。请勿仅凭相似度进行交易。"
     ]
     report="\n".join(lines)+"\n"
