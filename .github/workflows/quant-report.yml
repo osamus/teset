@@ -8,7 +8,7 @@ on:
       - "README.md"
       - "quant/quant_report.py"
   schedule:
-    - cron: "0 10 * * 5" # Friday 18:00 Asia/Shanghai
+    - cron: "15 10 * * 1-5" # Weekdays 18:15 Asia/Shanghai, after A-share close
   workflow_dispatch:
 
 permissions:
