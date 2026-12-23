@@ -1,6 +1,6 @@
 # 中泰化学 A 股量化研究系统
 
-每周五北京时间 18:00 自动运行，生成中文 Markdown 研究报告并归档到仓库的 `reports/` 目录。
+每个工作日北京时间 18:15 自动运行全市场行情扫描及V3.0低位反转评分；同时生成中泰化学研究报告并归档到 `reports/`。
 
 ## 研究内容
 - 重点标的：中泰化学（002092）
@@ -17,14 +17,14 @@
 - 评分至少75分且全部硬性条件通过，才标记为模拟买入候选。
 - 输入需为带 `date,open,high,low,close,volume` 的OHLCV CSV；可选 `symbol,name,amount,turnover`。
 - 运行：`python quant/strategy_v3.py --csv data/ohlcv.csv --out reports/strategy_v3_scan.csv`
-- 当前策略脚本负责计算信号，不负责行情抓取、自动下单或连接券商。现有周报行情程序目前只抓取收盘价，因此尚未接通全市场OHLCV扫描。
+- `quant/quant_report.py` 已接入完整OHLCV字段，并在行情获取后调用V3.0评分引擎；输出 `reports/strategy_v3_scan.csv` 与 `reports/strategy_v3_candidates.csv`。
 
 ## 自动运行
 工作流：`.github/workflows/quant-report.yml`
-- 定时：每周五 10:00 UTC（北京时间 18:00）
+- 定时：每个工作日 10:15 UTC（北京时间 18:15）
 - 支持 GitHub Actions 页面手动触发
 - 自动将报告提交到 `reports/` 并保留 Actions 日志
-- 每次工作流先运行 V3.0策略单元测试，再生成现有量化研究报告
+- 每次工作流先运行 V3.0策略单元测试，再抓取完整OHLCV并生成全市场评分、候选CSV及研究报告
 
 ## 首次运行
 进入仓库 Actions，启用工作流后可手动运行一次。无需配置行情 API 密钥。GitHub Actions 使用仓库内置的 `GITHUB_TOKEN` 提交报告。
