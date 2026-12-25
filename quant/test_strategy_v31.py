@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 import numpy as np
 import pandas as pd
 from strategy_v31 import indicators, signal_at, run_backtest
@@ -25,6 +26,15 @@ class V31Tests(unittest.TestCase):
         self.assertEqual(result["initial_cash"],100000)
         self.assertGreaterEqual(result["max_drawdown"],-1)
         self.assertIn("trades",result)
+    def test_original_bollinger_baseline_has_no_added_atr_stop(self):
+        frame=sample()
+        frame.loc[252,"low"]=1.0
+        def fake_signal(d,i,strategy):
+            return (True,False,"test entry") if i==250 else (False,False,"")
+        with patch("strategy_v31.signal_at", side_effect=fake_signal):
+            result=run_backtest(frame,"bollinger_original")
+        self.assertGreater(result["open_shares"],0)
+
     def test_requires_250_bars(self):
         with self.assertRaises(ValueError): indicators(sample(100))
 
