@@ -22,7 +22,7 @@
 - 先运行V3.0测试，再执行002092五年单策略回测和全市场评分。
 - 自动提交报告到`reports/`。
 
-## 本地运行
+## V3.0-RSI实验分支\n- 代码：`quant/strategy_v3_rsi.py`；规则：`quant/STRATEGY_V3_RSI.md`。\n- 该分支仅用于与V3.0做历史对照，不替代V3.0，也不进入每日全市场生产扫描。\n- 历史回测工作流同时比较V3.0、V3.0-RSI和买入持有基准。\n\n## 本地运行
 ```bash
 pip install -r quant/requirements.txt
 cd quant
