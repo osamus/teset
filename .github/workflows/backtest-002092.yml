@@ -5,8 +5,10 @@ on:
     paths:
       - ".github/workflows/backtest-002092.yml"
       - "quant/run_single_stock_backtest.py"
-      - "quant/strategy_v3.py"\n      - "quant/strategy_v3_rsi.py"
-      - "quant/test_strategy_v3.py"\n      - "quant/test_strategy_v3_rsi.py"
+      - "quant/strategy_v3.py"
+      - "quant/strategy_v3_rsi.py"
+      - "quant/test_strategy_v3.py"
+      - "quant/test_strategy_v3_rsi.py"
       - "quant/STRATEGY_V3.md"
   workflow_dispatch:
 
@@ -53,7 +55,9 @@ jobs:
             reports/backtest_002092_v30_rsi.md
             reports/backtest_002092_metadata.json
             reports/backtest_v30_trades.csv
-            reports/backtest_v30_equity.csv\n            reports/backtest_v30_rsi_trades.csv\n            reports/backtest_v30_rsi_equity.csv
+            reports/backtest_v30_equity.csv
+            reports/backtest_v30_rsi_trades.csv
+            reports/backtest_v30_rsi_equity.csv
             reports/backtest_buy_and_hold_10k_trades.csv
             reports/backtest_buy_and_hold_10k_equity.csv
           if-no-files-found: error
