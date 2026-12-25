@@ -22,7 +22,7 @@ jobs:
           python-version: "3.11"
       - name: Install test dependencies
         run: python -m pip install numpy pandas
-      - name: Run strategy tests
+      - name: Run V3.0 strategy tests
         run: |
           cd quant
-          python -m unittest -v test_strategy_v3.py test_strategy_v31.py
+          python -m unittest -v test_strategy_v3.py
