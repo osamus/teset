@@ -63,13 +63,13 @@ def main():
     meta={"symbol":SYMBOL,"name":"中泰化学","source":f"AKShare {source_name}历史日线接口","adjustment":"前复权(qfq)",
       "data_start":str(frame.date.min().date()),"data_end":str(frame.date.max().date()),"bars":len(frame),
       "assumptions":{"initial_cash":100000,"base_order_value":10000,"max_position_pct":0.30,"risk_budget_pct":0.008,
-       "commission_rate":0.00025,"min_commission":5,"sell_stamp_duty":0.0005,"slippage_each_side":0.001,
+       "commission_rate":0.00025,"min_commission":5,"sell_stamp_duty_current":0.0005,"historical_sell_stamp_duty":"0.1% before 2023-08-28; 0.05% from 2023-08-28","slippage_each_side":0.001,
        "execution":"收盘确认、下一交易日开盘执行","lot_size":100,"t_plus_one":True}}
     (OUT/"backtest_002092_metadata.json").write_text(json.dumps(meta,ensure_ascii=False,indent=2),encoding="utf-8")
     labels={"bollinger_original":"DeepSeek量化3原版布林","v30":"V3.0低位反转多因子","v31":"V3.1低位+布林融合"}
     lines=["# 中泰化学002092三策略单股回测","",f"- 数据区间：{meta['data_start']} 至 {meta['data_end']}（{len(frame)}根日K）",
       f"- 数据来源：{meta['source']}；前复权(qfq)。","- 成交：收盘后确认信号，下一交易日开盘执行；T+1、100股整数手。",
-      "- 费用假设：佣金0.025%（最低5元），卖出印花税0.05%，买卖各滑点0.1%。",
+      "- 费用假设：佣金0.025%（最低5元）；卖出印花税按历史政策，2023-08-28前0.1%、此后0.05%；买卖各滑点0.1%。",
       "- 资金：初始10万元，单笔目标1万元，单股仓位上限30%，单笔风险预算0.8%。",
       "- 同一日K同时触及止损和止盈时，按止损优先的保守假设；原版布林策略保留原始规则，不额外添加止损。","",
       "| 策略 | 期末权益 | 总收益 | 年化收益 | 最大回撤 | 买入次数 | 卖出次数 | 未平仓股数 |","|---|---:|---:|---:|---:|---:|---:|---:|"]
