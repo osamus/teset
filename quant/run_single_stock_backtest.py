@@ -25,6 +25,7 @@ def main():
     for c in ("open","high","low","close","volume"): frame[c]=pd.to_numeric(frame[c],errors="coerce")
     frame=frame.dropna().sort_values("date").reset_index(drop=True)
     if len(frame)<300: raise RuntimeError(f"历史数据不足300个交易日：{len(frame)}")
+    frame.to_csv(OUT/"002092_history_qfq.csv",index=False,encoding="utf-8-sig")
     results=[]
     for strategy in ("bollinger_original","v30","v31"):
         result=run_backtest(frame,strategy)
