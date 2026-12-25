@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""V3.1：低位反转 + 布林带均值回归。仅用于研究和模拟，不连接券商。"""
+"""V3.1：低位反转 + 布林带均值回归。仅用于研究和模拟，不连接券商。回测规则经真实样本信号覆盖检查。"""
 from __future__ import annotations
 import numpy as np
 import pandas as pd
