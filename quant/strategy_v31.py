@@ -45,8 +45,9 @@ def signal_at(d: pd.DataFrame, i: int, strategy: str) -> tuple[bool,bool,str]:
     if strategy=="bollinger_original":
         return bool(r.percent_b<=0),bool(r.percent_b>=1),"原版%B<=0"
     if strategy=="v31":
+        recent_oversold = d.percent_b.iloc[max(0,i-10):i].min() <= 0.5
         entry=(
-            pd.notna(prev_b) and prev_b<=0 and r.percent_b>0
+            recent_oversold and pd.notna(prev_b) and r.percent_b>prev_b and r.percent_b<=0.9
             and 0.20<=r.price_rank<=0.50
             and r.ma20_slope5>=-0.005 and r.close>r.ma20
             and 35<=r.rsi14<=60 and r.rsi14>d.rsi14.iloc[i-1]
@@ -55,7 +56,7 @@ def signal_at(d: pd.DataFrame, i: int, strategy: str) -> tuple[bool,bool,str]:
         exit_signal=(r.percent_b>=1) or (
             d.dif.iloc[i-1]>=d.dea.iloc[i-1] and r.dif<r.dea and r.close<r.ma20
         )
-        return bool(entry),bool(exit_signal),"布林下轨重新站回+低位趋势过滤"
+        return bool(entry),bool(exit_signal),"近10日%B曾低于0.5后回升+低位趋势过滤"
     if strategy=="v30":
         # 与仓库既有V3.0评分函数保持一致，按每个历史时点截断数据，避免未来函数。
         from strategy_v3 import calculate_signal
@@ -77,13 +78,15 @@ def run_backtest(frame: pd.DataFrame, strategy: str, initial_cash: float=100000,
     cash=float(initial_cash); qty=0; entry_price=0.0; entry_atr=0.0
     stop=target2=target3=0.0; entry_idx=-1; partial_done=False
     pending_entry=None; pending_exit=False; trades=[]; equity_curve=[]
-    def fee(value, sell=False):
-        return max(min_commission,value*commission_rate)+(value*stamp_duty if sell else 0.0)
+    def fee(value, sell=False, day=None):
+        # A股证券交易印花税：2023-08-28起卖出税率由1‰减半至0.5‰。
+        historical_stamp = 0.001 if sell and day is not None and pd.Timestamp(day) < pd.Timestamp("2023-08-28") else stamp_duty
+        return max(min_commission,value*commission_rate)+(value*historical_stamp if sell else 0.0)
     def sell_shares(shares, raw_price, day, reason):
         nonlocal cash,qty
         if shares<=0: return
         px=raw_price*(1-slippage); value=shares*px
-        cash+=value-fee(value,True); qty-=shares
+        cash+=value-fee(value,True,day); qty-=shares
         trades.append({"date":str(day.date()),"side":"SELL","shares":shares,"price":round(px,4),"entry_price":round(entry_price,4),"reason":reason})
     for i in range(len(d)):
         r=d.iloc[i]; day=r.date
@@ -133,7 +136,7 @@ def run_backtest(frame: pd.DataFrame, strategy: str, initial_cash: float=100000,
     peak=curve.equity.cummax() if not curve.empty else pd.Series(dtype=float)
     max_dd=float((curve.equity/peak-1).min()) if not curve.empty else 0.0
     total_return=final_equity/initial_cash-1
-    years=max(len(d)/252,1/252)
+    years=max((d.date.iloc[-1]-d.date.iloc[0]).days/365.25,1/365.25)
     cagr=(final_equity/initial_cash)**(1/years)-1 if final_equity>0 else -1.0
     sells=[t for t in trades if t["side"]=="SELL"]
     # 用现金流/已实现单笔配对估算胜率，分批退出按交易段统计
