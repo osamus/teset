@@ -59,6 +59,7 @@ def calculate_signal(frame:pd.DataFrame,symbol:str="",name:str="")->dict:
     momentum_score=(8 if cross or dif_up else 0)+(6 if 35<=rv<=60 and rsi_up else 0)+(6 if pd.notna(prev20) and ret20>prev20 else 0)
     liquidity_score=(6 if pd.notna(volratio) and volratio>=1.2 else 0)
     turnover=float(d.turnover.iloc[i]) if "turnover" in d and pd.notna(d.turnover.iloc[i]) else np.nan
+    if pd.notna(turnover) and turnover<=0.3: turnover*=100.0  # 腾讯接口常用小数比例，统一换算为百分数
     amount=float(d.amount.iloc[i]) if "amount" in d and pd.notna(d.amount.iloc[i]) else np.nan
     if pd.notna(turnover) and .5<=turnover<=15: liquidity_score+=4
     if pd.notna(amount) and amount>=2e7: liquidity_score+=5
