@@ -2,7 +2,7 @@ name: Weekly A-share Quant Report
 
 on:
   schedule:
-    - cron: "15 10 * * 1-5" # Weekdays 18:15 Asia/Shanghai, after A-share close
+    - cron: "15 10 * * 1-5"
   workflow_dispatch:
 
 permissions:
@@ -30,11 +30,11 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r quant/requirements.txt
-      - name: Test V3 strategies
+      - name: Test V3.0 strategy
         run: |
           cd quant
-          python -m unittest -v test_strategy_v3.py test_strategy_v31.py
-      - name: Backtest 002092 strategy comparison
+          python -m unittest -v test_strategy_v3.py
+      - name: Backtest 002092 V3.0
         env:
           TARGET_SYMBOL: "002092"
           BACKTEST_LOOKBACK_DAYS: "1825"
