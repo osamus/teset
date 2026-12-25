@@ -1,12 +1,12 @@
-name: 002092 V3.0 Historical Backtest
+name: 002092 V3.0 vs V3.0-RSI Historical Backtest
 
 on:
   push:
     paths:
       - ".github/workflows/backtest-002092.yml"
       - "quant/run_single_stock_backtest.py"
-      - "quant/strategy_v3.py"
-      - "quant/test_strategy_v3.py"
+      - "quant/strategy_v3.py"\n      - "quant/strategy_v3_rsi.py"
+      - "quant/test_strategy_v3.py"\n      - "quant/test_strategy_v3_rsi.py"
       - "quant/STRATEGY_V3.md"
   workflow_dispatch:
 
@@ -34,11 +34,11 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r quant/requirements.txt
-      - name: Test V3.0
+      - name: Test V3.0 and V3.0-RSI
         run: |
           cd quant
-          python -m unittest -v test_strategy_v3.py
-      - name: Download real history and backtest V3.0
+          python -m unittest -v test_strategy_v3.py test_strategy_v3_rsi.py
+      - name: Download real history and compare V3.0 with V3.0-RSI
         env:
           TARGET_SYMBOL: "002092"
           BACKTEST_LOOKBACK_DAYS: "1825"
@@ -46,14 +46,14 @@ jobs:
       - name: Upload V3.0 history and results
         uses: actions/upload-artifact@v4
         with:
-          name: 002092-v30-five-year-backtest
+          name: 002092-v30-v30-rsi-five-year-backtest
           path: |
             reports/002092_history_qfq.csv
-            reports/backtest_002092_v30.csv
-            reports/backtest_002092_v30.md
+            reports/backtest_002092_v30_rsi_comparison.csv
+            reports/backtest_002092_v30_rsi.md
             reports/backtest_002092_metadata.json
             reports/backtest_v30_trades.csv
-            reports/backtest_v30_equity.csv
+            reports/backtest_v30_equity.csv\n            reports/backtest_v30_rsi_trades.csv\n            reports/backtest_v30_rsi_equity.csv
             reports/backtest_buy_and_hold_10k_trades.csv
             reports/backtest_buy_and_hold_10k_equity.csv
           if-no-files-found: error
