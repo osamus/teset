@@ -1,26 +1,26 @@
-name: 002092 Historical Strategy Backtest
+name: 002092 V3.0 Historical Backtest
 
 on:
   push:
     paths:
       - ".github/workflows/backtest-002092.yml"
       - "quant/run_single_stock_backtest.py"
-      - "quant/strategy_v31.py"
-      - "quant/test_strategy_v31.py"
-      - "quant/STRATEGY_V31.md"
+      - "quant/strategy_v3.py"
+      - "quant/test_strategy_v3.py"
+      - "quant/STRATEGY_V3.md"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: 002092-historical-backtest
+  group: 002092-v30-historical-backtest
   cancel-in-progress: false
 
 jobs:
   backtest:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -34,25 +34,27 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r quant/requirements.txt
-      - name: Run strategy tests
+      - name: Test V3.0
         run: |
           cd quant
-          python -m unittest -v test_strategy_v3.py test_strategy_v31.py
-      - name: Download real history and backtest
+          python -m unittest -v test_strategy_v3.py
+      - name: Download real history and backtest V3.0
         env:
           TARGET_SYMBOL: "002092"
           BACKTEST_LOOKBACK_DAYS: "1825"
         run: python quant/run_single_stock_backtest.py
-      - name: Upload historical data and backtest results
+      - name: Upload V3.0 history and results
         uses: actions/upload-artifact@v4
         with:
-          name: 002092-five-year-backtest
+          name: 002092-v30-five-year-backtest
           path: |
             reports/002092_history_qfq.csv
-            reports/backtest_002092_comparison.csv
-            reports/backtest_002092_comparison.md
+            reports/backtest_002092_v30.csv
+            reports/backtest_002092_v30.md
             reports/backtest_002092_metadata.json
-            reports/backtest_*_trades.csv
-            reports/backtest_*_equity.csv
+            reports/backtest_v30_trades.csv
+            reports/backtest_v30_equity.csv
+            reports/backtest_buy_and_hold_10k_trades.csv
+            reports/backtest_buy_and_hold_10k_equity.csv
           if-no-files-found: error
           retention-days: 30
