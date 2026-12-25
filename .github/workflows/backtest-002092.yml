@@ -1,0 +1,54 @@
+name: 002092 Historical Strategy Backtest
+
+on:
+  push:
+    paths:
+      - ".github/workflows/backtest-002092.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: 002092-historical-backtest
+  cancel-in-progress: false
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: quant/requirements.txt
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r quant/requirements.txt
+      - name: Run strategy tests
+        run: |
+          cd quant
+          python -m unittest -v test_strategy_v3.py test_strategy_v31.py
+      - name: Download real history and backtest
+        env:
+          TARGET_SYMBOL: "002092"
+          BACKTEST_LOOKBACK_DAYS: "1825"
+        run: python quant/run_single_stock_backtest.py
+      - name: Upload historical data and backtest results
+        uses: actions/upload-artifact@v4
+        with:
+          name: 002092-five-year-backtest
+          path: |
+            reports/002092_history_qfq.csv
+            reports/backtest_002092_comparison.csv
+            reports/backtest_002092_comparison.md
+            reports/backtest_002092_metadata.json
+            reports/backtest_*_trades.csv
+            reports/backtest_*_equity.csv
+          if-no-files-found: error
+          retention-days: 30
