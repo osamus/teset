@@ -36,10 +36,15 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r quant/requirements.txt
-      - name: Test V3 strategy
+      - name: Test V3 strategies
         run: |
           cd quant
-          python -m unittest -v test_strategy_v3.py
+          python -m unittest -v test_strategy_v3.py test_strategy_v31.py
+      - name: Backtest 002092 strategy comparison
+        env:
+          TARGET_SYMBOL: "002092"
+          BACKTEST_LOOKBACK_DAYS: "1825"
+        run: python quant/run_single_stock_backtest.py
       - name: Generate report
         env:
           TARGET_SYMBOL: "002092"
