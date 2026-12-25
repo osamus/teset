@@ -146,8 +146,16 @@ def main():
     data={}
     # 先单独取得核心标的，避免全市场扫描触发数据源限流后连002092都没有。
     print(f"优先获取核心标的 {TARGET}")
-    target_hist = get_hist(TARGET, start, end)
-    if target_hist is None:
+    target_cache = OUT/"002092_history_qfq.csv"
+    if TARGET == "002092" and target_cache.exists():
+        cached = pd.read_csv(target_cache)
+        cached["date"] = pd.to_datetime(cached["date"])
+        cached = cached.set_index("date").sort_index()
+        target_hist = cached[["open","high","low","close","volume"]].copy()
+        print(f"核心标的使用本次回测已下载缓存：{len(target_hist)} 根日K")
+    else:
+        target_hist = get_hist(TARGET, start, end)
+    if target_hist is None or target_hist.empty:
         raise RuntimeError(f"未能取得目标股票 {TARGET} 行情；已停止扫描，避免输出无效报告。")
     data[TARGET] = target_hist
     scan_names = {code:name for code,name in names.items() if code != TARGET}
