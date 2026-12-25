@@ -237,7 +237,7 @@ def main():
     if backtest_file.exists():
         bt = pd.read_csv(backtest_file)
         labels = {"bollinger_original":"DeepSeek量化3原版布林","v30":"V3.0低位反转多因子","v31":"V3.1低位+布林融合"}
-        lines += ["\\n## 五、002092三策略单股回测对照",
+        lines += ["\n## 五、002092三策略单股回测对照",
                   "- 详细参数、数据截止日、逐笔成交和净值曲线见 reports/backtest_002092_* 文件。",
                   "| 策略 | 期末权益 | 总收益 | 年化收益 | 最大回撤 | 买入次数 | 卖出次数 |",
                   "|---|---:|---:|---:|---:|---:|---:|"]
