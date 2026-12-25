@@ -1,0 +1,47 @@
+name: 600115 China Eastern Bollinger RSI6 Backtest
+on:
+  push:
+    paths:
+      - ".github/workflows/backtest-600115-bollinger-rsi6.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: 600115-bollinger-rsi6-backtest
+  cancel-in-progress: false
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: quant/requirements.txt
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r quant/requirements.txt
+      - name: Test strategy
+        run: |
+          cd quant
+          python -m unittest -v test_strategy_bollinger_rsi6.py
+      - name: Fetch China Eastern adjusted history and backtest
+        env:
+          TARGET_SYMBOL: "600115"
+          BACKTEST_LOOKBACK_DAYS: "1825"
+        run: python quant/run_bollinger_rsi6_backtest.py
+      - name: Upload results
+        uses: actions/upload-artifact@v4
+        with:
+          name: 600115-china-eastern-bollinger-rsi6-five-year-backtest
+          path: |
+            reports/002092_history_qfq.csv
+            reports/bollinger_rsi6_summary.md
+            reports/bollinger_rsi6_summary.json
+            reports/bollinger_rsi6_trades.csv
+            reports/bollinger_rsi6_equity.csv
+          if-no-files-found: error
+          retention-days: 30
