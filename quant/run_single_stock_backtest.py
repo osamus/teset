@@ -18,11 +18,13 @@ def main():
     start=(datetime.now()-timedelta(days=LOOKBACK_DAYS)).strftime("%Y%m%d")
     raw=ak.stock_zh_a_hist_em(symbol=SYMBOL,period="daily",start_date=start,end_date=end,adjust="qfq")
     if raw is None or raw.empty: raise RuntimeError(f"行情接口未返回{SYMBOL}历史行情，停止回测，不生成虚假结果")
-    cols={"日期":"date","开盘":"open","最高":"high","最低":"low","收盘":"close","成交量":"volume"}
+    cols={"日期":"date","开盘":"open","最高":"high","最低":"low","收盘":"close","成交量":"volume","成交额":"amount","换手率":"turnover"}
     frame=raw[[c for c in cols if c in raw.columns]].rename(columns=cols)
-    if not set(cols.values()).issubset(frame.columns): raise RuntimeError(f"行情字段不完整：{list(frame.columns)}")
+    required={"date","open","high","low","close","volume"}
+    if not required.issubset(frame.columns): raise RuntimeError(f"行情字段不完整：{list(frame.columns)}")
     frame["date"]=pd.to_datetime(frame.date)
-    for c in ("open","high","low","close","volume"): frame[c]=pd.to_numeric(frame[c],errors="coerce")
+    for c in ("open","high","low","close","volume","amount","turnover"):
+        if c in frame.columns: frame[c]=pd.to_numeric(frame[c],errors="coerce")
     frame=frame.dropna().sort_values("date").reset_index(drop=True)
     if len(frame)<300: raise RuntimeError(f"历史数据不足300个交易日：{len(frame)}")
     frame.to_csv(OUT/"002092_history_qfq.csv",index=False,encoding="utf-8-sig")
