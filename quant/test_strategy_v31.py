@@ -12,7 +12,7 @@ def sample(n=330):
       "open":close*0.999,"high":close*1.02,"low":close*0.98,
       "close":close,"volume":np.full(n,1_000_000.0)})
 
-class V31Tests(unittest.TestCase):
+class V31Tests(unittest.TestCase):  # Regression coverage for baseline stop behavior
     def test_indicator_columns(self):
         d=indicators(sample())
         for c in ("percent_b","rsi14","atr14","price_rank","volume_ratio"): self.assertIn(c,d)
