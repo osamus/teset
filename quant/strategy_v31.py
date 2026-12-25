@@ -84,7 +84,7 @@ def run_backtest(frame: pd.DataFrame, strategy: str, initial_cash: float=100000,
         if shares<=0: return
         px=raw_price*(1-slippage); value=shares*px
         cash+=value-fee(value,True); qty-=shares
-        trades.append({"date":str(day.date()),"side":"SELL","shares":shares,"price":round(px,4),"reason":reason})
+        trades.append({"date":str(day.date()),"side":"SELL","shares":shares,"price":round(px,4),"entry_price":round(entry_price,4),"reason":reason})
     for i in range(len(d)):
         r=d.iloc[i]; day=r.date
         # 前一交易日收盘信号在今天开盘执行
@@ -137,13 +137,8 @@ def run_backtest(frame: pd.DataFrame, strategy: str, initial_cash: float=100000,
     cagr=(final_equity/initial_cash)**(1/years)-1 if final_equity>0 else -1.0
     sells=[t for t in trades if t["side"]=="SELL"]
     # 用现金流/已实现单笔配对估算胜率，分批退出按交易段统计
-    buy_lots=[t for t in trades if t["side"]=="BUY"]
-    wins=0; closed=0
-    if buy_lots and sells:
-        buy_cost=buy_lots[0]["price"]
-        for t in sells:
-            closed+=1
-            if t["price"]>buy_cost: wins+=1
+    wins=sum(1 for t in sells if t.get("price",0)>t.get("entry_price",0))
+    closed=len(sells)
     return {"strategy":strategy,"start_date":str(d.date.iloc[0].date()),"end_date":str(d.date.iloc[-1].date()),
             "bars":len(d),"initial_cash":initial_cash,"final_equity":round(final_equity,2),
             "total_return":round(total_return,6),"cagr":round(cagr,6),"max_drawdown":round(max_dd,6),
