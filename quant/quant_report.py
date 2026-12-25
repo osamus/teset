@@ -151,7 +151,8 @@ def main():
         cached = pd.read_csv(target_cache)
         cached["date"] = pd.to_datetime(cached["date"])
         cached = cached.set_index("date").sort_index()
-        target_hist = cached[["open","high","low","close","volume"]].copy()
+        target_cols = ["open","high","low","close","volume"] + [col for col in ("amount","turnover") if col in cached.columns]
+        target_hist = cached[target_cols].copy()
         print(f"核心标的使用本次回测已下载缓存：{len(target_hist)} 根日K")
     else:
         target_hist = get_hist(TARGET, start, end)
