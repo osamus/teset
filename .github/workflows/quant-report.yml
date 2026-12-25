@@ -1,12 +1,6 @@
 name: Weekly A-share Quant Report
 
 on:
-  push:
-    paths:
-      - ".github/workflows/quant-report.yml"
-      - "quant/**"
-      - "README.md"
-      - "quant/quant_report.py"
   schedule:
     - cron: "15 10 * * 1-5" # Weekdays 18:15 Asia/Shanghai, after A-share close
   workflow_dispatch:
