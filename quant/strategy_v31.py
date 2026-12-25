@@ -112,15 +112,15 @@ def run_backtest(frame: pd.DataFrame, strategy: str, initial_cash: float=100000,
                 trades.append({"date":str(day.date()),"side":"BUY","shares":qty,"price":round(px,4),"reason":pending_entry["reason"]})
             pending_entry=None
         # T+1：买入当天不触发止损/止盈；日线同日同时触及止损与目标时按止损优先（保守假设）
-        if qty>0 and i>entry_idx:
+        if qty>0 and i>entry_idx and strategy!="bollinger_original":
             if float(r.low)<=stop:
                 fill=min(float(r.open),stop)
                 sell_shares(qty,fill,day,"ATR止损"); qty=0
-            elif strategy!="bollinger_original" and not partial_done and float(r.high)>=target2:
+            elif not partial_done and float(r.high)>=target2:
                 half=(qty//2//100)*100
                 if half>=100:
                     sell_shares(half,target2,day,"达到2R，部分止盈"); partial_done=True
-            if qty>0 and strategy!="bollinger_original" and float(r.high)>=target3:
+            if qty>0 and float(r.high)>=target3:
                 sell_shares(qty,target3,day,"达到3R，全部止盈"); qty=0
         # 收盘后计算信号，下一交易日才执行
         if i<len(d)-1:
