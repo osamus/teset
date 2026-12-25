@@ -6,6 +6,8 @@ on:
       - ".github/workflows/backtest-002092.yml"
       - "quant/run_single_stock_backtest.py"
       - "quant/strategy_v31.py"
+      - "quant/test_strategy_v31.py"
+      - "quant/STRATEGY_V31.md"
   workflow_dispatch:
 
 permissions:
