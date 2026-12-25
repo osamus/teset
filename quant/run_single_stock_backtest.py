@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""下载002092历史日线并运行三策略单股对照回测。"""
+"""下载002092历史日线并运行三策略单股对照回测。数据源优先腾讯，备用新浪。"""
 from __future__ import annotations
 import json, os
 from datetime import datetime, timedelta
