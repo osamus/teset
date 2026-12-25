@@ -3,6 +3,7 @@
 """中泰化学 A 股量化研究报告生成器。数据来自 AKShare 东方财富公开行情接口。"""
 from __future__ import annotations
 import os, time, warnings
+from threading import Lock
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -14,7 +15,10 @@ warnings.filterwarnings("ignore")
 TARGET = os.getenv("TARGET_SYMBOL", "002092")
 LOOKBACK_DAYS = int(os.getenv("LOOKBACK_DAYS", "420"))
 MAX_SYMBOLS = int(os.getenv("MAX_SYMBOLS", "0"))  # 0=尽可能覆盖全部 A 股
-WORKERS = int(os.getenv("FETCH_WORKERS", "3"))
+WORKERS = int(os.getenv("FETCH_WORKERS", "1"))
+MIN_REQUEST_INTERVAL = float(os.getenv("MIN_REQUEST_INTERVAL", "0.5"))
+_REQUEST_LOCK = Lock()
+_LAST_REQUEST = 0.0
 OUT = Path(os.getenv("REPORT_DIR", "reports"))
 OUT.mkdir(parents=True, exist_ok=True)
 
@@ -64,9 +68,15 @@ def get_universe():
     return rows
 
 def get_hist(code, start, end):
+    global _LAST_REQUEST
     for attempt in range(3):
         try:
-            df = ak.stock_zh_a_hist_em(symbol=code, period="daily", start_date=start, end_date=end, adjust="qfq")
+            # 对东方财富接口做全局串行节流，避免并发请求触发IP限流。
+            with _REQUEST_LOCK:
+                wait = MIN_REQUEST_INTERVAL - (time.monotonic() - _LAST_REQUEST)
+                if wait > 0: time.sleep(wait)
+                _LAST_REQUEST = time.monotonic()
+                df = ak.stock_zh_a_hist_em(symbol=code, period="daily", start_date=start, end_date=end, adjust="qfq")
             if df is None or df.empty: return None
             colmap = {"日期":"date", "开盘":"open", "最高":"high", "最低":"low",
                       "收盘":"close", "成交量":"volume", "成交额":"amount", "换手率":"turnover"}
@@ -83,10 +93,14 @@ def get_hist(code, start, end):
             df = df.dropna(subset=list(required)).drop_duplicates("date").sort_values("date").set_index("date")
             return df if len(df) >= 80 else None
         except Exception as exc:
+            message = str(exc)
+            if any(token in message for token in ("限流", "断开了连接", "访问频率")):
+                print(f"{code} 行情接口疑似限流，停止对该股票重试：{message}")
+                return None
             if attempt == 2:
                 print(f"{code} 行情获取失败：{exc}")
             else:
-                time.sleep(2 * (attempt + 1))
+                time.sleep(5 * (attempt + 1))
     return None
 
 def rsi(s, n=14):
@@ -130,8 +144,15 @@ def main():
     if TARGET not in names: names[TARGET]="中泰化学"
     print(f"获取行情：{len(names)} 只股票，{start} 至 {end}")
     data={}
+    # 先单独取得核心标的，避免全市场扫描触发数据源限流后连002092都没有。
+    print(f"优先获取核心标的 {TARGET}")
+    target_hist = get_hist(TARGET, start, end)
+    if target_hist is None:
+        raise RuntimeError(f"未能取得目标股票 {TARGET} 行情；已停止扫描，避免输出无效报告。")
+    data[TARGET] = target_hist
+    scan_names = {code:name for code,name in names.items() if code != TARGET}
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
-        futs={pool.submit(get_hist, code, start, end):code for code in names}
+        futs={pool.submit(get_hist, code, start, end):code for code in scan_names}
         for i,f in enumerate(as_completed(futs),1):
             code=futs[f]
             try:
@@ -203,13 +224,24 @@ def main():
         lines += ["| 代码 | 名称 | 日期 | 收盘价 | 评分 | 状态 |","|---|---|---|---:|---:|---|"]
         for _,r in v3.head(20).iterrows():
             lines.append(f"| {r.get('symbol','')} | {r.get('name','')} | {r.get('date','')} | {fmt(r.get('close',np.nan))} | {r.get('score','—')} | {r.get('status','')} |")
+    # 若单股对照回测已完成，将其真实输出写入研究报告。
+    backtest_file = OUT/"backtest_002092_comparison.csv"
+    if backtest_file.exists():
+        bt = pd.read_csv(backtest_file)
+        labels = {"bollinger_original":"DeepSeek量化3原版布林","v30":"V3.0低位反转多因子","v31":"V3.1低位+布林融合"}
+        lines += ["\\n## 五、002092三策略单股回测对照",
+                  "- 详细参数、数据截止日、逐笔成交和净值曲线见 reports/backtest_002092_* 文件。",
+                  "| 策略 | 期末权益 | 总收益 | 年化收益 | 最大回撤 | 买入次数 | 卖出次数 |",
+                  "|---|---:|---:|---:|---:|---:|---:|"]
+        for _, row in bt.iterrows():
+            lines.append(f"| {labels.get(row.get('strategy'), row.get('strategy'))} | {fmt(row.get('final_equity'))} | {fmt(row.get('total_return')*100)}% | {fmt(row.get('cagr')*100)}% | {fmt(row.get('max_drawdown')*100)}% | {int(row.get('buy_count',0))} | {int(row.get('sell_count',0))} |")
     lines += ["\n## 五、方法与局限",
       "- 日线相似度：最近最多120个交易日的日收益率 Pearson 相关系数，并对波动率差异作轻微惩罚。",
       "- 周线相似度：将日收益率复合为周收益率，比较最近最多26周。",
       "- 指标包含 MA20、MA60、RSI14、MACD（DIF/DEA）及近5/20日涨跌幅。",
       "- 当前版本不包含财务质量、行业周期、估值、停复牌及风险警示股专项过滤；相似度不应用于直接选股。",
       "- 若部分股票行情获取失败，会从本次相似度排名中缺失；成功覆盖数量已在报告头部披露。股票列表接口异常时使用备用观察池，报告会明确标注，不能视为全市场扫描。",
-      "\n## 六、风险提示",
+      "\n## 七、风险提示",
       "历史表现不预示未来。前复权价格会随分红送转等公司行为变化；跨股票行业、流动性、股本结构和重大事件差异可能使统计相似失效。请勿仅凭相似度进行交易。"
     ]
     report="\n".join(lines)+"\n"
