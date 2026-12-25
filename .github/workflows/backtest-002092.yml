@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - ".github/workflows/backtest-002092.yml"
+      - "quant/run_single_stock_backtest.py"
   workflow_dispatch:
 
 permissions:
