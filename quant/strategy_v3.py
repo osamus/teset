@@ -103,9 +103,9 @@ def signal_at(frame:pd.DataFrame,i:int)->tuple[bool,bool,str]:
 
 def run_backtest(frame:pd.DataFrame,initial_cash=100000,base_order_value=10000,
                  max_position_pct=.30,risk_budget_pct=.008,commission_rate=.00025,
-                 min_commission=5,stamp_duty=.0005,slippage=.001)->dict:
+                 min_commission=5,stamp_duty=.0005,slippage=.001,signal_function=None)->dict:
     """单股单仓位；收盘信号次日开盘成交；T+1、100股整数手。"""
-    d=_clean(frame); cash=float(initial_cash); qty=0; entry=0.; entry_atr=0.; stop=0.; t2=0.; t3=0.
+    d=_clean(frame); signal_function=signal_function or signal_at; cash=float(initial_cash); qty=0; entry=0.; entry_atr=0.; stop=0.; t2=0.; t3=0.
     entry_i=-1; half_done=False; pending=None; pending_exit=False; trades=[]; curve=[]
     def fee(v,sell=False,day=None):
         tax=(.001 if sell and day is not None and pd.Timestamp(day)<pd.Timestamp("2023-08-28") else stamp_duty) if sell else 0
@@ -138,7 +138,7 @@ def run_backtest(frame:pd.DataFrame,initial_cash=100000,base_order_value=10000,
                 if half>=100: sell(half,t2,day,"达到2R，部分止盈"); half_done=True
             if qty and float(r.high)>=t3: sell(qty,t3,day,"达到3R，全部止盈"); qty=0
         if i<len(d)-1:
-            buy_sig,exit_sig,reason=signal_at(d,i)
+            buy_sig,exit_sig,reason=signal_function(d,i)
             if qty and exit_sig: pending_exit=True
             elif qty==0 and pending is None and buy_sig: pending={"atr":float(_atr(d.iloc[:i+1]).iloc[-1]),"reason":reason}
         curve.append({"date":str(pd.Timestamp(day).date()),"equity":cash+qty*float(r.close),"close":float(r.close)})
