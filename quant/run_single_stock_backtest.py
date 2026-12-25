@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 import pandas as pd
 import akshare as ak
-from strategy_v3 import run_backtest
+from strategy_v3 import run_backtest\nfrom strategy_v3_rsi import run_backtest_rsi
 
 SYMBOL=os.getenv("TARGET_SYMBOL","002092")
 LOOKBACK_DAYS=int(os.getenv("BACKTEST_LOOKBACK_DAYS","1825"))
@@ -61,17 +61,17 @@ def main():
     pd.DataFrame(results).to_csv(OUT/"backtest_002092_v30.csv",index=False,encoding="utf-8-sig")
     meta={"symbol":SYMBOL,"name":"中泰化学","source":f"AKShare {source}历史日线","adjustment":"前复权(qfq)",
       "data_start":str(frame.date.min().date()),"data_end":str(frame.date.max().date()),"bars":len(frame),
-      "strategy":"V3.0 only","assumptions":{"initial_cash":100000,"base_order_value":10000,"max_position_pct":.30,
+      "strategy":"V3.0 baseline + V3.0-RSI experimental variant","assumptions":{"initial_cash":100000,"base_order_value":10000,"max_position_pct":.30,
       "risk_budget_pct":.008,"commission_rate":.00025,"minimum_commission":5,
       "sell_stamp_duty":"0.1% before 2023-08-28; 0.05% from 2023-08-28","slippage_each_side":.001,
       "execution":"收盘信号、下一交易日开盘成交","lot_size":100,"t_plus_one":True}}
     (OUT/"backtest_002092_metadata.json").write_text(json.dumps(meta,ensure_ascii=False,indent=2),encoding="utf-8")
-    labels={"v30":"V3.0低位反转多因子","buy_and_hold_10k":"买入并持有（1万元基准）"}
-    lines=["# 中泰化学002092：V3.0单策略历史回测","",
+    labels={"v30":"V3.0低位反转多因子","v30_rsi":"V3.0-RSI增强策略","buy_and_hold_10k":"买入并持有（1万元基准）"}
+    lines=["# 中泰化学002092：V3.0与V3.0-RSI历史回测对比","",
       f"- 数据区间：{meta['data_start']} 至 {meta['data_end']}，{len(frame)}根日K",
       f"- 数据源：{meta['source']}；前复权(qfq)。","- 信号：收盘确认，下一交易日开盘执行；T+1、100股整数手。",
       "- 成本：佣金0.025%（最低5元）；卖出印花税按历史税率；买卖各滑点0.1%。",
-      "- 资金：10万元；单笔目标1万元；单股上限30%；风险预算0.8%。","",
+      "- 资金：10万元；单笔目标1万元；单股上限30%；风险预算0.8%。",\n      "- RSI增强入场：RSI14处于40–62，连续两日上升，且RSI7高于RSI14；必须同时通过V3.0全部条件。",\n      "- RSI增强退出：RSI14低于45并连续两日走弱，或RSI7下穿RSI14；且收盘低于MA10。V3.0原有MACD/MA20退出与ATR止损、分批止盈仍保留。","",
       "| 策略 | 期末权益 | 总收益 | 年化收益 | 最大回撤 | 买入 | 卖出 | 未平仓股数 |",
       "|---|---:|---:|---:|---:|---:|---:|---:|"]
     for r in results:
