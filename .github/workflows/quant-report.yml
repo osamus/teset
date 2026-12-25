@@ -50,7 +50,8 @@ jobs:
           TARGET_SYMBOL: "002092"
           LOOKBACK_DAYS: "420"
           MAX_SYMBOLS: "0"
-          FETCH_WORKERS: "3"
+          FETCH_WORKERS: "1"
+          MIN_REQUEST_INTERVAL: "0.5"
         run: python quant/quant_report.py
       - name: Commit report
         run: |
