@@ -25,4 +25,4 @@ jobs:
       - name: Run V3.0 strategy tests
         run: |
           cd quant
-          python -m unittest -v test_strategy_v3.py
+          python -m unittest -v test_strategy_v3.py test_strategy_v3_rsi.py
